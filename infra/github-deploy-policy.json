@@ -4,13 +4,13 @@
     {
       "Sid": "BeanstalkBucketCheck",
       "Effect": "Allow",
-      "Action": ["s3:CreateBucket", "s3:ListBucket"],
+      "Action": ["s3:CreateBucket", "s3:PutBucketOwnershipControls", "s3:ListBucket", "s3:GetBucketLocation", "s3:GetBucketAcl"],
       "Resource": "arn:aws:s3:::elasticbeanstalk-us-east-2-171178671343"
     },
     {
       "Sid": "UploadDemoBundle",
       "Effect": "Allow",
-      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:GetObjectVersion"],
       "Resource": "arn:aws:s3:::elasticbeanstalk-us-east-2-171178671343/loan-risk-review/github/*"
     },
     {
