@@ -13,23 +13,52 @@ Synthetic generator -> schema check -> train/test -> model-v0 / model-v1 -> PSI 
 
 The six layers are interface, API, feature validation, model, telemetry, and platform. The local container stands in for Cloud Run. Cloud Logging, BigQuery, Cloud Storage, Secret Manager, and Scheduler are proposed GCP integrations, not implemented services.
 
+## Officer app
+
+The web app at `/` is a full review workflow for credit officers. It's a React app in `frontend/`, built into `app/static/` and served by FastAPI. No separate web server is needed.
+
+- **Sign-in** with email and password. Sessions are server-side, in an HttpOnly cookie, and expire after 12 hours. Five failed attempts lock an email for five minutes.
+- **Overview**: the review queue (highest risk first), risk mix, 14-day volume and shortcuts.
+- **New assessment**: validated form, score with the three strongest drivers, then the officer records approve, decline or refer with written reasoning.
+- **Applications**: search, filter, sort, page through and export to CSV. Each record shows its score, inputs and full decision history.
+- **Batch scoring**: upload a CSV of up to 500 rows. Valid rows are scored into the queue; invalid rows are reported by line and field.
+- **Monitoring**: service health, in-memory request metrics, PSI drift of recent applications against the training reference, and the score distribution.
+- **Model**: holdout metrics for v1 and v0, standardized feature weights, band thresholds and the model card.
+- **Team and audit** (administrators): add, deactivate and reset officers, and read the audit trail of every sign-in, score, decision and export.
+
+Officers can't overturn a final approve or decline; administrators can, and the earlier decision stays in the history. The model never decides.
+
+Data is stored in SQLite at `data/loan_review.db` (override with `DATABASE_PATH`). In a container it resets on each deploy unless you mount a volume.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DEMO_MODE` | `1` | Creates the demo accounts below and shows them on the sign-in page. Set `0` outside a demo. |
+| `SEED_DEMO_DATA` | `1` | In demo mode, fills an empty database with 120 synthetic applications (batch `DEMO-SEED`). |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | unset | Creates the first administrator instead of the demo accounts. |
+| `COOKIE_SECURE` | `0` | Set `1` when served over HTTPS so the session cookie is HTTPS-only. |
+| `API_KEY` | unset | Still protects the stateless `/score` endpoint for API clients and load tests. |
+
+Demo accounts (synthetic data only): `admin@demo.local` / `demo-admin-2026` and `officer@demo.local` / `demo-officer-2026`.
+
+To change the interface: `cd frontend && npm ci && npm run dev` serves it at http://localhost:5173 with API calls proxied to the backend on port 8080. Run `npm run build` and commit `app/static/` so Python-only checkouts and the Beanstalk bundle get the new build.
+
 ## Live AWS demo
 
-The same Docker application is deployed on AWS for the competition demo: **https://d2g624qptbpist.cloudfront.net/**. Open the page, enter the synthetic sample and the demo API key, then select **Score application**. The key is stored in AWS Secrets Manager; see [AWS deployment and demo guide](docs/aws-deployment.md) for retrieval, verification, and cleanup. Do not enter personal or real applicant data. This deployment uses a continuously billable EC2 instance.
+The same Docker application is deployed on AWS for the competition demo: **https://d2g624qptbpist.cloudfront.net/**. Open the page, sign in with a demo account, then use **New assessment** to score the synthetic sample. The `/score` API key is stored in AWS Secrets Manager; see [AWS deployment and demo guide](docs/aws-deployment.md) for retrieval, verification, and cleanup. Do not enter personal or real applicant data. This deployment uses a continuously billable EC2 instance.
 
 ## Run in three commands
 
 ```bash
 docker build -t loan-risk:v1 .
 docker run --rm -p 8080:8080 -e MODEL_VERSION=v1 -e API_KEY=demo-only loan-risk:v1
-# open http://localhost:8080 and enter demo-only
+# open http://localhost:8080 and sign in with a demo account
 ```
 
 For local Python: `python -m scripts.train`, then `python -m uvicorn app.main:app --port 8080`.
 
 ## Tests and operations
 
-`python -m pytest -q` runs API, authentication, validation, and drift tests. `python -m scripts.drift --inject-shift` fires the PSI alert. `python -m scripts.subgroup_check` evaluates a non-protected loan-term subgroup. `python -m scripts.load_test --concurrency 5` runs a local load test. `python -m scripts.check_data tests/fixtures/bad-loans.csv` rejects the sample with exit code 1; `tests/fixtures/good-loans.csv` passes. The expected CSV columns are listed in `app/core.py`.
+`python -m pytest -q` runs API, authentication, validation, drift and officer-workflow tests (sign-in, decisions, batch, admin). `python -m scripts.drift --inject-shift` fires the PSI alert. `python -m scripts.subgroup_check` evaluates a non-protected loan-term subgroup. `python -m scripts.load_test --concurrency 5` runs a local load test. `python -m scripts.check_data tests/fixtures/bad-loans.csv` rejects the sample with exit code 1; `tests/fixtures/good-loans.csv` passes. The expected CSV columns are listed in `app/core.py`.
 
 Rollback: stop the container and run the same image with `-e MODEL_VERSION=v0`; `/health` confirms the active version. This is a local rollback drill, not a GCP revision rollback.
 
