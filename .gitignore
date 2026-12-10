@@ -1,0 +1,12 @@
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc
+*.db
+.env
+*.log
+.docker-config/
+.logs/
+docs/*-preview*.png
+INFT41000_FinalProject.docx
+Loan Default Risk Scoring One-Page Proposal.docx

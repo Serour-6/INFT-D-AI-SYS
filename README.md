@@ -1,0 +1,61 @@
+# Loan Default Risk Review Prototype
+
+An educational, synthetic-data loan default scoring demo. It returns a probability, risk band, three local linear feature contributions, and a model version. A human must make every lending decision. **Do not use for real credit decisions or enter personal data.**
+
+## Architecture
+
+```text
+Officer screen -> FastAPI validation + optional API key -> versioned logistic model
+                 |                                  |
+                 +-> /metrics (in-memory)           +-> structured, de-identified stdout event
+Synthetic generator -> schema check -> train/test -> model-v0 / model-v1 -> PSI drift check
+```
+
+The six layers are interface, API, feature validation, model, telemetry, and platform. The local container stands in for Cloud Run. Cloud Logging, BigQuery, Cloud Storage, Secret Manager, and Scheduler are proposed GCP integrations, not implemented services.
+
+## Run in three commands
+
+```bash
+docker build -t loan-risk:v1 .
+docker run --rm -p 8080:8080 -e MODEL_VERSION=v1 -e API_KEY=demo-only loan-risk:v1
+# open http://localhost:8080 and enter demo-only
+```
+
+For local Python: `python -m scripts.train`, then `python -m uvicorn app.main:app --port 8080`.
+
+## Tests and operations
+
+`python -m pytest -q` runs API, authentication, validation, and drift tests. `python -m scripts.drift --inject-shift` fires the PSI alert. `python -m scripts.subgroup_check` evaluates a non-protected loan-term subgroup. `python -m scripts.load_test --concurrency 5` runs a local load test. `python -m scripts.check_data tests/fixtures/bad-loans.csv` rejects the sample with exit code 1; `tests/fixtures/good-loans.csv` passes. The expected CSV columns are listed in `app/core.py`.
+
+Rollback: stop the container and run the same image with `-e MODEL_VERSION=v0`; `/health` confirms the active version. This is a local rollback drill, not a GCP revision rollback.
+
+The report, decision log, model card, and runbook are in `docs/`. Training metrics are in `artifacts/training_metrics.json`. Source data is generated deterministically and contains no real applicants.
+
+## Presentation rehearsal
+
+Use the nine-slide deck in `docs/presentation-slides.pdf` and the timed speaking notes in `docs/presentation-notes.md`. The demo sequence is: score the prefilled synthetic example, open `/metrics`, run `python -m pytest -q`, show `python -m scripts.drift --inject-shift`, and verify the v0 rollback through `/health`. Keep the local Python environment aligned with `requirements.txt`; a different scikit-learn version can issue model-loading compatibility warnings. The packaged artifacts were created with scikit-learn 1.5.2.
+
+The 2026-12-09 rehearsal passed 5/5 tests, fired the injected PSI alert at 6.9878, and served v0 successfully on `/health` and `/score`. A fresh local 100-request, five-client run had p95 32.31 ms and no errors; the report retains its earlier three-run comparison. Docker Desktop was unavailable, so the image build and container run still need a team rehearsal.
+
+## GitHub Desktop handoff
+
+The `competition-repo/` folder is a self-contained submission copy with a new local Git repository initialized on 2026-12-09. In GitHub Desktop, use **File > Add local repository** and choose that folder, then **Publish repository** under the team's account. Keep it private while the team reviews the course documents and publication scope. The initial commit records AI-generated work under an OpenAI Codex identity; it is not a student contribution. Every member still needs an authentic code commit, a written report contribution, and an individual peer evaluation before submission. Do not rewrite or squash the resulting history.
+
+## GCP deployment handoff
+
+In Cloud Shell, from this directory, substitute your project ID and create a Secret Manager secret named `loan-risk-api-key` with a random demo key. Grant the Cloud Run runtime service account access to that secret, then run:
+
+```bash
+PROJECT_ID=your-project-id
+gcloud config set project "$PROJECT_ID"
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com
+gcloud artifacts repositories create loan-risk --repository-format=docker --location=northamerica-northeast2
+gcloud builds submit --tag "northamerica-northeast2-docker.pkg.dev/$PROJECT_ID/loan-risk/score:v1"
+gcloud run deploy loan-risk --image "northamerica-northeast2-docker.pkg.dev/$PROJECT_ID/loan-risk/score:v1" --region northamerica-northeast2 --set-env-vars MODEL_VERSION=v1 --set-secrets API_KEY=loan-risk-api-key:latest --min-instances=0 --no-allow-unauthenticated
+```
+
+The deployment commands are a handoff and have not been run here. For a controlled class demo, use an authenticated proxy or other authorized access path. The browser screen's shared key field is unsuitable for real operations. Do not deploy this educational model for actual lending. A production officer screen needs identity-aware access and server-side token handling. See the [Cloud Run deployment guide](https://docs.cloud.google.com/run/docs/deploying) and [secret configuration guide](https://docs.cloud.google.com/run/docs/configuring/services/secrets) for current flags and permissions.
+
+## AI use log
+
+OpenAI Codex generated the initial implementation, tests, documentation, and presentation draft on 2026-12-07 from the team's proposal and project brief. On 2026-12-09 it revised the report layout and evidence tables, rebuilt the slides, and rehearsed the local API, tests, drift check, subgroup check, load test, and rollback. The team must review all artifacts, verify the evidence, add their own contribution and presentation notes, and accurately disclose this use according to course policy. No student commits, GCP deployment, external data evaluation, or instructor approval are claimed.
