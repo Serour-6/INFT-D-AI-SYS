@@ -1,0 +1,6 @@
+annual_income,loan_amount,interest_rate,term_months,debt_to_income,credit_history_years,delinquencies_2y,revolving_utilization
+37937.64,12358.55,23.91,36,12.11,3.07,0,4.7
+-5000,12358.55,23.91,36,12.11,3.07,0,4.7
+52745.91,11526.76,20.64,60,19.81,30.9,0,18.06
+50806.71,26136.5,27.36,60,30.15,30.13,0,59.62
+37937.64,12358.55,55,36,12.11,3.07,0,4.7

@@ -10,6 +10,7 @@ import Batch from "./pages/Batch";
 import ModelPage from "./pages/Model";
 import MonitoringPage from "./pages/Monitoring";
 import NewAssessment from "./pages/NewAssessment";
+import Operations from "./pages/Operations";
 import Overview from "./pages/Overview";
 import SignIn from "./pages/SignIn";
 
@@ -45,6 +46,7 @@ export default function App() {
             <Route path="/monitoring" element={<Protected><MonitoringPage /></Protected>} />
             <Route path="/model" element={<Protected><ModelPage /></Protected>} />
             <Route path="/admin" element={<Protected admin><Admin /></Protected>} />
+            <Route path="/operations" element={<Protected admin><Operations /></Protected>} />
             <Route path="/account" element={<Protected><Account /></Protected>} />
             <Route path="*" element={<Protected><NotFound /></Protected>} />
           </Routes>

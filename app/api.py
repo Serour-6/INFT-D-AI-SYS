@@ -11,7 +11,7 @@ import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError
 
-from app import auth, db, telemetry
+from app import auth, backup, db, ops, telemetry
 from app.core import ARTIFACTS, FEATURES, ROOT, Application, score
 from scripts.drift import psi
 
@@ -150,12 +150,20 @@ def config():
 # ---------- applications ----------
 
 @router.post("/applications", status_code=201)
-def create_application(application: Application, user=Depends(auth.current_user)):
+def create_application(application: Application, response: Response, user=Depends(auth.current_user)):
+    ops.apply_scoring_drills()
+    if ops.drill_active("database_outage"):
+        # Degraded mode: the officer still gets an estimate, but nothing is stored.
+        result = score(application, state["model"])
+        response.status_code = 200
+        return {**application.model_dump(), **result, "id": None, "reference": None, "status": "pending", "source": "single",
+                "batch_id": None, "created_by": user["id"], "created_at": db.now(), "model_version": state["version"],
+                "saved": False, "decisions": []}
     with db.tx() as conn:
         app_id, reference, result = save_scored(conn, application, user["id"])
         db.audit(conn, user["id"], "scored", reference, f"{result['risk_band']} {result['default_probability']:.4f}")
         row = conn.execute("SELECT * FROM applications WHERE id = ?", (app_id,)).fetchone()
-        return application_row(row, True, conn)
+        return {**application_row(row, True, conn), "saved": True}
 
 
 def _filters(status, band, q, source):
@@ -182,6 +190,7 @@ def list_applications(
     limit: int = Query(25, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
+    ops.check_database()
     order = {"newest": "id DESC", "oldest": "id ASC", "riskiest": "default_probability DESC", "safest": "default_probability ASC"}[sort]
     where, params = _filters(status, band, q, source)
     with db.tx() as conn:
@@ -192,6 +201,7 @@ def list_applications(
 
 @router.get("/applications/export.csv")
 def export_applications(user=Depends(auth.current_user), status: str | None = None, band: str | None = None):
+    ops.check_database()
     where, params = _filters(status if status in ("pending", "approved", "declined", "referred") else None,
                              band if band in ("low", "medium", "high") else None, None, None)
     buf = io.StringIO()
@@ -208,6 +218,7 @@ def export_applications(user=Depends(auth.current_user), status: str | None = No
 
 @router.get("/applications/{app_id}")
 def get_application(app_id: int, user=Depends(auth.current_user)):
+    ops.check_database()
     with db.tx() as conn:
         row = conn.execute("SELECT * FROM applications WHERE id = ?", (app_id,)).fetchone()
         if not row:
@@ -222,6 +233,7 @@ class DecisionBody(BaseModel):
 
 @router.post("/applications/{app_id}/decision")
 def decide(app_id: int, body: DecisionBody, user=Depends(auth.current_user)):
+    ops.check_database()
     with db.tx() as conn:
         row = conn.execute("SELECT * FROM applications WHERE id = ?", (app_id,)).fetchone()
         if not row:
@@ -246,6 +258,11 @@ class BatchBody(BaseModel):
 
 @router.post("/batch")
 def batch_score(body: BatchBody, user=Depends(auth.current_user)):
+    ops.check_database()
+    paused = ops.batch_paused()
+    if paused:
+        telemetry.note("Batch upload refused: batch scoring paused under load", "alert")
+        raise HTTPException(503, paused, headers={"Retry-After": "60"})
     reader = csv.DictReader(io.StringIO(body.csv.lstrip("﻿")))
     header = [h.strip() for h in (reader.fieldnames or [])]
     if header != FEATURES:
@@ -277,6 +294,7 @@ def batch_score(body: BatchBody, user=Depends(auth.current_user)):
 
 @router.get("/dashboard")
 def dashboard(user=Depends(auth.current_user)):
+    ops.check_database()
     today = datetime.now(timezone.utc).date()
     start = (today - timedelta(days=13)).isoformat()
     with db.tx() as conn:
@@ -304,6 +322,7 @@ def dashboard(user=Depends(auth.current_user)):
 
 @router.get("/monitoring")
 def monitoring(user=Depends(auth.current_user), window: int = Query(500, ge=50, le=5000)):
+    ops.check_database()
     reference = np.load(ARTIFACTS / "reference.npz")["x"]
     with db.tx() as conn:
         rows = conn.execute(f"SELECT {', '.join(FEATURES)}, default_probability FROM applications ORDER BY id DESC LIMIT ?", (window,)).fetchall()
@@ -343,6 +362,145 @@ def model_info(user=Depends(auth.current_user)):
         "band_thresholds": {"medium": 0.2, "high": 0.4},
         "model_card": card_path.read_text() if card_path.exists() else None,
     }
+
+
+# ---------- operations ----------
+
+_drift_cache = {"at": 0.0, "alerts": []}
+
+
+def drift_alerts() -> list[str]:
+    """Features past the PSI threshold over the last 500 applications, cached for a minute."""
+    if time.time() - _drift_cache["at"] < 60:
+        return _drift_cache["alerts"]
+    alerts = []
+    try:
+        ops.check_database()
+        reference = np.load(ARTIFACTS / "reference.npz")["x"]
+        with db.tx() as conn:
+            rows = conn.execute(f"SELECT {', '.join(FEATURES)} FROM applications ORDER BY id DESC LIMIT 500").fetchall()
+        if len(rows) >= MIN_DRIFT_SAMPLE:
+            current = np.array([[r[k] for k in FEATURES] for r in rows], dtype=float)
+            alerts = [FIELD_INFO[n][0] for i, n in enumerate(FEATURES) if psi(reference[:, i], current[:, i]) > PSI_THRESHOLD]
+    except ops.DatabaseUnavailable:
+        alerts = _drift_cache["alerts"]
+    _drift_cache.update(at=time.time(), alerts=alerts)
+    return alerts
+
+
+def _db_ok() -> bool:
+    try:
+        ops.check_database()
+        with db.tx() as conn:
+            conn.execute("SELECT 1").fetchone()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+@router.get("/status")
+def status(user=Depends(auth.current_user)):
+    """Small, frequent poll for the site-wide banner."""
+    slo = telemetry.slo_status()
+    return {
+        "latency_breach": slo["latency_breach"],
+        "error_breach": slo["error_breach"],
+        "batch_paused": bool(slo["latency_breach"] or slo["error_breach"]),
+        "database_ok": _db_ok(),
+        "drift_alerts": drift_alerts(),
+        "drills_active": [d["label"] for d in ops.drill_state() if d["active"]],
+        "build": ops.build_info(),
+    }
+
+
+@router.get("/ops")
+def operations(admin=Depends(auth.require_admin)):
+    slo = telemetry.slo_status()
+    with db.tx() as conn:
+        audit_rows = conn.execute(
+            "SELECT a.action, a.target, a.detail, a.created_at, u.name AS user_name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id "
+            "WHERE a.action IN ('drill_started', 'drill_stopped', 'backup_created', 'restored_from_backup', 'disaster_recovery') "
+            "ORDER BY a.id DESC LIMIT 20").fetchall()
+    timeline = [{"time": e["time"], "text": e["text"], "kind": e["kind"]} for e in list(telemetry.ops_events)[:40]]
+    for r in audit_rows:
+        ts = datetime.fromisoformat(r["created_at"]).timestamp()
+        text = {"drill_started": "started a drill", "drill_stopped": "stopped a drill", "backup_created": "took a backup",
+                "restored_from_backup": "restored a backup", "disaster_recovery": "Automatic recovery"}[r["action"]]
+        who = r["user_name"] or "System"
+        timeline.append({"time": ts, "text": f"{who} {text}: {r['target']}" if r["user_name"] else f"{text}: {r['target']} ({r['detail']})",
+                         "kind": "ok" if r["action"] in ("restored_from_backup", "disaster_recovery", "drill_stopped") else "alert" if r["action"] == "drill_started" else "info"})
+    # De-duplicate in-memory notes that mirror audit entries within the same second
+    seen, merged = set(), []
+    for t in sorted(timeline, key=lambda t: t["time"], reverse=True):
+        k = (round(t["time"]), t["text"])
+        if k not in seen:
+            seen.add(k)
+            merged.append(t)
+    try:
+        backups = backup.list_backups()
+        backup_error = None
+    except Exception as e:  # noqa: BLE001
+        backups, backup_error = [], f"Couldn't list backups: {e}"
+    return {
+        "build": ops.build_info(),
+        "model_version": state["version"],
+        "uptime_s": round(time.time() - telemetry.started_at),
+        "slo": slo,
+        "series": telemetry.series(180, 5),
+        "rate_limit": {"per_s": ops.RATE_PER_S, "burst": ops.BURST},
+        "drills_enabled": ops.drills_enabled(),
+        "drills": ops.drill_state(),
+        "database_ok": _db_ok(),
+        "drift_alerts": drift_alerts(),
+        "backups": {**backup.status(), "items": backups, "list_error": backup_error},
+        "timeline": merged[:30],
+    }
+
+
+class DrillBody(BaseModel):
+    active: bool
+
+
+@router.post("/ops/drills/{name}")
+def toggle_drill(name: str, body: DrillBody, admin=Depends(auth.require_admin)):
+    if not ops.drills_enabled():
+        raise HTTPException(403, "Drills are turned off on this server. Set DRILLS_ENABLED=1 to use them.")
+    if name not in ops.DRILLS:
+        raise HTTPException(404, "No drill with that name.")
+    label = ops.DRILLS[name]["label"]
+    if body.active:  # audit before a database outage drill takes the database away
+        with db.tx() as conn:
+            db.audit(conn, admin["id"], "drill_started", label)
+        ops.set_drill(name, True)
+    else:
+        ops.set_drill(name, False)
+        with db.tx() as conn:
+            db.audit(conn, admin["id"], "drill_stopped", label)
+    return {"drills": ops.drill_state()}
+
+
+@router.post("/ops/backups", status_code=201)
+def backup_now(admin=Depends(auth.require_admin)):
+    try:
+        info = backup.create_backup("manual", admin["id"])
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"The backup didn't complete: {e}")
+    telemetry.note(f"Backup taken: {info['records']} applications", "ok")
+    return info
+
+
+class RestoreBody(BaseModel):
+    key: str | None = Field(None, max_length=300)
+
+
+@router.post("/ops/restore")
+def restore_backup(body: RestoreBody, admin=Depends(auth.require_admin)):
+    try:
+        return backup.restore(body.key, admin["id"])
+    except FileNotFoundError:
+        raise HTTPException(404, "There's no backup to restore yet. Take one first.")
+    except ValueError:
+        raise HTTPException(400, "That backup isn't one of this service's backups.")
 
 
 # ---------- admin ----------
