@@ -53,7 +53,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="git-${GITHUB_SHA:0:12}"
+          version="git-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           key="loan-risk-review/github/${GITHUB_SHA}.zip"
           zip -q -r bundle.zip Dockerfile Dockerrun.aws.json requirements.txt app scripts artifacts
           aws s3 cp bundle.zip "s3://${BUNDLE_BUCKET}/${key}"

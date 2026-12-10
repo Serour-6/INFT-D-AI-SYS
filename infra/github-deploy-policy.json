@@ -42,6 +42,12 @@
       }
     },
     {
+      "Sid": "ReadDemoEnvironmentStack",
+      "Effect": "Allow",
+      "Action": ["cloudformation:GetTemplate", "cloudformation:DescribeStacks", "cloudformation:DescribeStackEvents"],
+      "Resource": "arn:aws:cloudformation:us-east-2:171178671343:stack/awseb-e-4wzh3befwt-stack/*"
+    },
+    {
       "Sid": "ReadDeploymentStatus",
       "Effect": "Allow",
       "Action": ["elasticbeanstalk:DescribeApplicationVersions", "elasticbeanstalk:DescribeEnvironments"],
