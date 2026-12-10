@@ -13,6 +13,10 @@ Synthetic generator -> schema check -> train/test -> model-v0 / model-v1 -> PSI 
 
 The six layers are interface, API, feature validation, model, telemetry, and platform. The local container stands in for Cloud Run. Cloud Logging, BigQuery, Cloud Storage, Secret Manager, and Scheduler are proposed GCP integrations, not implemented services.
 
+## Live AWS demo
+
+The same Docker application is deployed on AWS for the competition demo: **https://d2g624qptbpist.cloudfront.net/**. Open the page, enter the synthetic sample and the demo API key, then select **Score application**. The key is stored in AWS Secrets Manager; see [AWS deployment and demo guide](docs/aws-deployment.md) for retrieval, verification, and cleanup. Do not enter personal or real applicant data. This deployment uses a continuously billable EC2 instance.
+
 ## Run in three commands
 
 ```bash
@@ -59,3 +63,5 @@ The deployment commands are a handoff and have not been run here. For a controll
 ## AI use log
 
 OpenAI Codex generated the initial implementation, tests, documentation, and presentation draft on 2026-12-07 from the team's proposal and project brief. On 2026-12-09 it revised the report layout and evidence tables, rebuilt the slides, and rehearsed the local API, tests, drift check, subgroup check, load test, and rollback. The team must review all artifacts, verify the evidence, add their own contribution and presentation notes, and accurately disclose this use according to course policy. No student commits, GCP deployment, external data evaluation, or instructor approval are claimed.
+
+On 2026-12-09, Codex also deployed the Docker app to AWS Elastic Beanstalk behind CloudFront, stored the demo key in Secrets Manager, restricted direct origin access, verified health and scoring over HTTPS, and wrote the AWS demo guide. This AWS deployment does not change the report's GCP proposal or imply that the proposed GCP services were built.
