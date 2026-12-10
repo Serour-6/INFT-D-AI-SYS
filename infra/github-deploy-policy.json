@@ -2,6 +2,12 @@
   "Version": "2012-10-17",
   "Statement": [
     {
+      "Sid": "BeanstalkBucketCheck",
+      "Effect": "Allow",
+      "Action": ["s3:CreateBucket", "s3:ListBucket"],
+      "Resource": "arn:aws:s3:::elasticbeanstalk-us-east-2-171178671343"
+    },
+    {
       "Sid": "UploadDemoBundle",
       "Effect": "Allow",
       "Action": ["s3:PutObject", "s3:GetObject"],
