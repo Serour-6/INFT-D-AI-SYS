@@ -10,3 +10,7 @@ __pycache__/
 docs/*-preview*.png
 INFT41000_FinalProject.docx
 Loan Default Risk Scoring One-Page Proposal.docx
+
+# Local SQLite data
+data/
+frontend/node_modules/
