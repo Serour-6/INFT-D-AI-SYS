@@ -66,6 +66,20 @@ export default function NewAssessment() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  if (result && result.saved === false) {
+    return (
+      <div ref={resultRef} className="grid gap-20 scroll-mt-8">
+        <PageHeader title="Scored, not saved">
+          Records can't be reached right now, so this estimate wasn't stored and can't take a decision yet. Note the figures and score it again once records are back.
+        </PageHeader>
+        <Section n={1} title="Estimate"><ScoreResult app={result} /></Section>
+        <div className="mx-auto flex w-full max-w-content flex-wrap gap-3">
+          <Button onClick={() => setResult(null)}>Back to the form</Button>
+        </div>
+      </div>
+    );
+  }
+
   if (result) {
     return (
       <div ref={resultRef} className="grid gap-20 scroll-mt-8">

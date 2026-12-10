@@ -24,6 +24,7 @@ The web app at `/` is a full review workflow for credit officers. It's a React a
 - **Batch scoring**: upload a CSV of up to 500 rows. Valid rows are scored into the queue; invalid rows are reported by line and field.
 - **Monitoring**: service health, in-memory request metrics, PSI drift of recent applications against the training reference, and the score distribution.
 - **Model**: holdout metrics for v1 and v0, standardized feature weights, band thresholds and the model card.
+- **Operations** (administrators): live latency and traffic against the SLOs, incident drills, backups and restore, and an incident timeline. See [the operations demo](docs/operations-demo.md) for spikes, failures and disaster recovery.
 - **Team and audit** (administrators): add, deactivate and reset officers, and read the audit trail of every sign-in, score, decision and export.
 
 Officers can't overturn a final approve or decline; administrators can, and the earlier decision stays in the history. The model never decides.
@@ -37,6 +38,7 @@ Data is stored in SQLite at `data/loan_review.db` (override with `DATABASE_PATH`
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | unset | Creates the first administrator instead of the demo accounts. |
 | `COOKIE_SECURE` | `0` | Set `1` when served over HTTPS so the session cookie is HTTPS-only. |
 | `API_KEY` | unset | Still protects the stateless `/score` endpoint for API clients and load tests. |
+| `BACKUP_S3_BUCKET` | unset | S3 bucket for database backups. Without it, backups stay on the server and won't survive losing it. Backup, drill and rate-limit settings are in [docs/operations-demo.md](docs/operations-demo.md). |
 
 Demo accounts (synthetic data only): `admin@demo.local` / `demo-admin-2026` and `officer@demo.local` / `demo-officer-2026`.
 
@@ -58,7 +60,7 @@ For local Python: `python -m scripts.train`, then `python -m uvicorn app.main:ap
 
 ## Tests and operations
 
-`python -m pytest -q` runs API, authentication, validation, drift and officer-workflow tests (sign-in, decisions, batch, admin). `python -m scripts.drift --inject-shift` fires the PSI alert. `python -m scripts.subgroup_check` evaluates a non-protected loan-term subgroup. `python -m scripts.load_test --concurrency 5` runs a local load test. `python -m scripts.check_data tests/fixtures/bad-loans.csv` rejects the sample with exit code 1; `tests/fixtures/good-loans.csv` passes. The expected CSV columns are listed in `app/core.py`.
+`python -m pytest -q` runs API, authentication, validation, drift and officer-workflow tests (sign-in, decisions, batch, admin). `python -m scripts.drift --inject-shift` fires the PSI alert. `python -m scripts.subgroup_check` evaluates a non-protected loan-term subgroup. `python -m scripts.load_test --concurrency 5` runs a local load test; add `--seconds 60` for a sustained spike. `python -m scripts.make_demo_data` regenerates the demo CSVs in `demo-data/`. `python -m scripts.check_data tests/fixtures/bad-loans.csv` rejects the sample with exit code 1; `tests/fixtures/good-loans.csv` passes. The expected CSV columns are listed in `app/core.py`.
 
 Rollback: stop the container and run the same image with `-e MODEL_VERSION=v0`; `/health` confirms the active version. This is a local rollback drill, not a GCP revision rollback.
 

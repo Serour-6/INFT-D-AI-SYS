@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useSession } from "../lib/session";
 import { Dock } from "./Dock";
 import { BubbleField } from "./Orb";
+import { StatusBanner } from "./StatusBanner";
 
 export function Wordmark({ className = "text-[34px]" }: { className?: string }) {
   return <span className={`font-script leading-none text-heading ${className}`}>Risk Review</span>;
@@ -25,7 +26,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </Link>
           )}
         </header>
-        <main id="main" className="px-5 pt-14 pb-40 sm:pl-12">{children}</main>
+        <main id="main" className="px-5 pt-14 pb-40 sm:pl-12"><StatusBanner />{children}</main>
       </div>
       <footer className="relative h-[380px] overflow-hidden">
         <BubbleField />

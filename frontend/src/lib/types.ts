@@ -63,4 +63,5 @@ export interface Application extends Features {
   human_review_required: true;
   decisions?: DecisionRecord[];
   created_by_name?: string | null;
+  saved?: boolean;
 }

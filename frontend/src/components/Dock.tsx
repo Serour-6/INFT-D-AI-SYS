@@ -55,7 +55,7 @@ export function Dock() {
     { to: "/batch", label: "Batch scoring" },
     { to: "/monitoring", label: "Monitoring" },
     { to: "/model", label: "Model" },
-    ...(user?.role === "admin" ? [{ to: "/admin", label: "Team and audit" }] : []),
+    ...(user?.role === "admin" ? [{ to: "/operations", label: "Operations" }, { to: "/admin", label: "Team and audit" }] : []),
   ];
 
   return (
