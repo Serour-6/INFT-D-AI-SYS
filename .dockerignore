@@ -3,5 +3,8 @@
 __pycache__
 .pytest_cache
 docs
+!docs/model-card.md
+data
+frontend
 tests
 *.docx
