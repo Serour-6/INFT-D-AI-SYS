@@ -14,6 +14,12 @@
       "Resource": "arn:aws:s3:::elasticbeanstalk-us-east-2-171178671343/loan-risk-review/github/*"
     },
     {
+      "Sid": "CacheDemoVersionExtensions",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Resource": "arn:aws:s3:::elasticbeanstalk-us-east-2-171178671343/resources/_runtime/_embedded_extensions/loan-risk-review/*"
+    },
+    {
       "Sid": "CreateDemoApplicationVersion",
       "Effect": "Allow",
       "Action": "elasticbeanstalk:CreateApplicationVersion",
