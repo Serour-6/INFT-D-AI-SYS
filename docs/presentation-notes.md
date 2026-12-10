@@ -43,4 +43,4 @@ To show rollback, stop the server, set `MODEL_VERSION=v0` in the server terminal
 
 **What do the course scorecards say?** Readiness scores data 2, model 2, infrastructure 2, organizational 1, risk 2, cost 2. The organizational 1 triggers a pre-launch leadership conversation. Environment fit scores data 3, cost 5, operations 5, latency 3; average 4.0 with spread 2 and no hard-limit 1 recommends cloud as a conditional target.
 
-**What is still missing for the rubric?** Docker build/run verification, the remaining lecture maturity tables, and a published GitHub repository with authentic commits and report contributions from every member.
+**What is still missing for the rubric?** Docker build/run verification, the remaining lecture maturity tables, and authentic commits and report contributions from every member in the published private GitHub repository.

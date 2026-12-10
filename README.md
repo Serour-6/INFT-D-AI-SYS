@@ -39,7 +39,7 @@ The 2026-12-09 rehearsal passed 5/5 tests, fired the injected PSI alert at 6.987
 
 ## GitHub Desktop handoff
 
-The `competition-repo/` folder is a self-contained submission copy with a new local Git repository initialized on 2026-12-09. In GitHub Desktop, use **File > Add local repository** and choose that folder, then **Publish repository** under the team's account. Keep it private while the team reviews the course documents and publication scope. The initial commit records AI-generated work under an OpenAI Codex identity; it is not a student contribution. Every member still needs an authentic code commit, a written report contribution, and an individual peer evaluation before submission. Do not rewrite or squash the resulting history.
+The `competition-repo/` folder is the self-contained submission copy. Its `main` branch was published on 2026-12-09 to the private GitHub repository `Serour-6/INFT-D-AI-SYS`. In GitHub Desktop, use **File > Add local repository** and choose that folder to continue working. The initial commit records AI-generated work under an OpenAI Codex identity; it is not a student contribution. Every member still needs an authentic code commit, a written report contribution, and an individual peer evaluation before submission. Do not rewrite or squash the resulting history.
 
 ## GCP deployment handoff
 
