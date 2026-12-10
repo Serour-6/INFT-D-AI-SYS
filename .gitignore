@@ -15,3 +15,4 @@ Loan Default Risk Scoring One-Page Proposal.docx
 data/
 frontend/node_modules/
 app/build_info.json
+frontend/*.tsbuildinfo
