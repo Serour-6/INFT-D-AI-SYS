@@ -1,0 +1,39 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "UploadDemoBundle",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Resource": "arn:aws:s3:::elasticbeanstalk-us-east-2-171178671343/loan-risk-review/github/*"
+    },
+    {
+      "Sid": "CreateDemoApplicationVersion",
+      "Effect": "Allow",
+      "Action": "elasticbeanstalk:CreateApplicationVersion",
+      "Resource": "arn:aws:elasticbeanstalk:us-east-2:171178671343:applicationversion/loan-risk-review/*",
+      "Condition": {
+        "StringEquals": {
+          "elasticbeanstalk:InApplication": "arn:aws:elasticbeanstalk:us-east-2:171178671343:application/loan-risk-review"
+        }
+      }
+    },
+    {
+      "Sid": "UpdateDemoEnvironment",
+      "Effect": "Allow",
+      "Action": "elasticbeanstalk:UpdateEnvironment",
+      "Resource": "arn:aws:elasticbeanstalk:us-east-2:171178671343:environment/loan-risk-review/loan-risk-demo",
+      "Condition": {
+        "StringEquals": {
+          "elasticbeanstalk:InApplication": "arn:aws:elasticbeanstalk:us-east-2:171178671343:application/loan-risk-review"
+        }
+      }
+    },
+    {
+      "Sid": "ReadDeploymentStatus",
+      "Effect": "Allow",
+      "Action": ["elasticbeanstalk:DescribeApplicationVersions", "elasticbeanstalk:DescribeEnvironments"],
+      "Resource": "*"
+    }
+  ]
+}
