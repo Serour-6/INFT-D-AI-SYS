@@ -1,6 +1,8 @@
 # AWS competition demo
 
-**Live page:** https://d2g624qptbpist.cloudfront.net/  
+**Retired on 2026-12-11 after the presentation.** The CloudFront distribution, Elastic Beanstalk application and environment, demo API secret, backup bucket, and deployment IAM roles were deleted. The URL and steps below document the former demo; they are no longer live. The latest database snapshot was saved locally outside this repository at `../deployment-backup/latest-demo.db.gz` before the backup bucket was deleted.
+
+**Former page:** https://d2g624qptbpist.cloudfront.net/  
 **Region:** `us-east-2`  
 **Account:** `171178671343`  
 **AWS CLI profile used:** `fraudguard-owner`

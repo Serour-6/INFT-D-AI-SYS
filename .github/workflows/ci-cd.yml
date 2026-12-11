@@ -1,4 +1,4 @@
-name: Test and deploy AWS demo
+name: Test loan risk review
 
 on:
   pull_request:
@@ -34,67 +34,3 @@ jobs:
           npm run build
       - name: Build Docker image
         run: docker build -t loan-risk-review:${{ github.sha }} .
-
-  deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: test
-    runs-on: ubuntu-latest
-    concurrency:
-      group: loan-risk-demo-deploy
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      AWS_REGION: us-east-2
-      EB_APPLICATION: loan-risk-review
-      EB_ENVIRONMENT: loan-risk-demo
-      BUNDLE_BUCKET: elasticbeanstalk-us-east-2-171178671343
-      DEMO_URL: https://d2g624qptbpist.cloudfront.net
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure short lived AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-region: us-east-2
-          role-to-assume: arn:aws:iam::171178671343:role/loan-risk-review-github-deploy
-          role-session-name: github-loan-risk-deploy
-      - name: Package and deploy
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="git-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          key="loan-risk-review/github/${GITHUB_SHA}.zip"
-          printf '{"commit": "%s", "built_at": "%s", "version": "%s"}' "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$version" > app/build_info.json
-          zip -q -r bundle.zip Dockerfile Dockerrun.aws.json requirements.txt .ebextensions app scripts artifacts docs/model-card.md
-          aws s3 cp bundle.zip "s3://${BUNDLE_BUCKET}/${key}"
-          aws elasticbeanstalk create-application-version \
-            --application-name "$EB_APPLICATION" \
-            --version-label "$version" \
-            --source-bundle "S3Bucket=${BUNDLE_BUCKET},S3Key=${key}" \
-            --process >/dev/null
-          for attempt in {1..36}; do
-            status="$(aws elasticbeanstalk describe-application-versions --application-name "$EB_APPLICATION" --version-labels "$version" --query 'ApplicationVersions[0].Status' --output text)"
-            if [[ "$status" == PROCESSED ]]; then break; fi
-            if [[ "$status" == FAILED ]]; then echo 'Application version processing failed'; exit 1; fi
-            sleep 5
-          done
-          [[ "$status" == PROCESSED ]] || { echo 'Application version processing timed out'; exit 1; }
-          aws elasticbeanstalk update-environment \
-            --application-name "$EB_APPLICATION" \
-            --environment-name "$EB_ENVIRONMENT" \
-            --version-label "$version" >/dev/null
-          for attempt in {1..90}; do
-            read -r state health running_version < <(aws elasticbeanstalk describe-environments \
-              --application-name "$EB_APPLICATION" \
-              --environment-names "$EB_ENVIRONMENT" \
-              --query 'Environments[0].[Status,Health,VersionLabel]' --output text)
-            if [[ "$state" == Ready && "$health" == Green && "$running_version" == "$version" ]]; then break; fi
-            sleep 10
-          done
-          [[ "$state" == Ready && "$health" == Green && "$running_version" == "$version" ]] || {
-            echo "Deployment did not become healthy: $state $health $running_version"; exit 1;
-          }
-          curl --fail --silent --show-error "${DEMO_URL}/health"
-          echo
-          echo "Deployed ${version} to ${DEMO_URL}"
